@@ -478,6 +478,7 @@ func shortcutActionFromString(value string) shortcutAction {
 // to app.Config.OnShortcut so ordinary pages can own shortcuts without moving
 // text insertion, dead keys, or IME composition out of the native text path.
 func (state *State) Shortcut(event gfx.KeyEvent) (outcome gfx.EventResult) {
+	state.noteActivity()
 	if state.appAccessBlocked() || state.modal == modalAppLock && state.appLockBusy() {
 		return state.appLockInputShortcut(event)
 	}

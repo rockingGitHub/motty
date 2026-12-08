@@ -557,6 +557,10 @@ func (state *State) paintAppLockSettings(page *settingsPage) {
 		page.lineFor(hitAppLockSystemToggle, m.SystemTitle, description, aiSwitchWidth, func() {
 			page.switchSlot(hitAppLockSystemToggle, registered, busy || !enabled || !registered && !state.appSystemAvailable(), m.SystemTitle)
 		})
+		if enabled {
+			settingsChoiceRow(page, m.IdleLockTitle, m.IdleLockDescription, &state.appLockIdle, settingsAppLockIdleChoices[:], state.settingsAppLockIdleLabel,
+				func() { state.save(); state.syncIdleLock() }, nil)
+		}
 		if message := state.lockUI.systemError; message != "" {
 			page.growRow().PadX(18).Children(func() {
 				state.problemLineC(page.c, message)

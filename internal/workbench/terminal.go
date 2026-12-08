@@ -2882,6 +2882,7 @@ func (state *State) copySelection(session *Session) gfx.EventResult {
 // Scroll turns the wheel into scrollback, or arrow keys on the alternate
 // screen, where a pager or editor owns the display and has no scrollback.
 func (state *State) Scroll(event gfx.ScrollEvent) gfx.EventResult {
+	state.noteActivity()
 	if state.noteExit != nil {
 		return gfx.EventResult{Handled: true}
 	}
