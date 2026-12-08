@@ -52,10 +52,14 @@ type applicationProtection struct {
 	record             lockVerifier
 	openErr            error
 	locked             atomic.Bool
-	busy               bool
-	generation         uint64
-	method             systemauth.VerificationMethod
-	supportChecked     bool
+	// lastActivity is the latest user input across every window of this profile,
+	// as UnixNano. The idle auto-lock watcher compares it against the threshold;
+	// any window's input resets it, so the clock is profile-wide.
+	lastActivity   atomic.Int64
+	busy           bool
+	generation     uint64
+	method         systemauth.VerificationMethod
+	supportChecked bool
 	// systemAuto records that the locked windows already started the enrolled
 	// system verification on their own since the user last gave one of them
 	// their attention, so a prompt the user dismissed does not reopen on the
@@ -185,6 +189,7 @@ func (s *State) sealProfile() {
 			w.closeModal()
 		}
 		w.resetAppLockUI()
+		w.stopIdleLock()
 		w.pendingFocus = gfx.ID{}
 		w.reveal.reset()
 		w.secrets.unlockShown = false
@@ -216,6 +221,7 @@ func (s *State) resumeApplication(windows []*State) {
 		w.syncShortcutCapture()
 		w.syncMenuBar()
 		w.invalidateWindow()
+		w.syncIdleLock()
 	}
 }
 
@@ -280,6 +286,10 @@ func (s *State) runAppLockAction(action appLockAction, current, next string, don
 			}
 			for _, w := range windows {
 				w.invalidateWindow()
+				// An enable that did not seal (windows were already present) leaves
+				// the profile enabled and unlocked, so the watcher must start; an
+				// unlock restarts it. Other actions are no-ops here.
+				w.syncIdleLock()
 				if run := w.afterProfileUnlock; run != nil && !w.appLocked() {
 					w.afterProfileUnlock = nil
 					run()

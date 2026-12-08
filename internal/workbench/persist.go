@@ -102,11 +102,18 @@ type savedState struct {
 	// above cannot: zero is dropped from the file, so it would be
 	// indistinguishable from never having chosen, and a state file that says
 	// nothing gets the default interval.
-	ConnectionKeepAliveOff bool   `json:"connection_keepalive_off,omitempty"`
-	ConnectionReconnect    string `json:"connection_reconnect,omitempty"`
-	CloseOnEnd             string `json:"close_on_end,omitempty"`
-	RestoreConnect         string `json:"restore_connect,omitempty"`
-	ShareConnections       string `json:"share_connections,omitempty"`
+	ConnectionKeepAliveOff bool `json:"connection_keepalive_off,omitempty"`
+	// AppLockIdleMinutes is the inactivity threshold before the profile locks
+	// itself. AppLockIdleOff records the user's "never" choice: a duration of
+	// zero is dropped from the file, so without this flag an absent key could
+	// not be told apart from a deliberate off, and would fall back to the
+	// default.
+	AppLockIdleMinutes  int    `json:"app_lock_idle_minutes,omitempty"`
+	AppLockIdleOff      bool   `json:"app_lock_idle_off,omitempty"`
+	ConnectionReconnect string `json:"connection_reconnect,omitempty"`
+	CloseOnEnd          string `json:"close_on_end,omitempty"`
+	RestoreConnect      string `json:"restore_connect,omitempty"`
+	ShareConnections    string `json:"share_connections,omitempty"`
 	// StartupLocal and StartupHosts are what a launch opens: a local terminal,
 	// and the saved hosts to connect, by their catalog ids.
 	StartupLocal bool     `json:"startup_local,omitempty"`
@@ -684,6 +691,8 @@ func (state *State) snapshot() savedState {
 		DefaultSSHUsername:         state.defaultSSHUsername,
 		ConnectionKeepAliveSeconds: int(state.connectionKeepAlive / time.Second),
 		ConnectionKeepAliveOff:     state.connectionKeepAlive == 0,
+		AppLockIdleMinutes:         int(state.appLockIdle / time.Minute),
+		AppLockIdleOff:             state.appLockIdle == 0,
 		ConnectionReconnect:        state.connectionReconnect.String(),
 		CloseOnEnd:                 state.closeOnEnd.String(),
 		RestoreConnect:             state.restoreConnect.String(),
@@ -1193,6 +1202,10 @@ func (state *State) restoreSettings(saved savedState) {
 	state.applyTerminalCursorStyle()
 	// restoreShared replaced the hosts: lookups by ID need the new places.
 	state.indexHosts()
+	// Start or stop the idle auto-lock watcher to match the loaded setting and
+	// the current lock state. Also covers a cross-window reload, which re-enters
+	// here through reloadSettings.
+	state.syncIdleLock()
 }
 
 // reloadSettings makes this window show the configuration the store now holds,
@@ -1410,6 +1423,7 @@ func (state *State) restoreShared(saved savedState) {
 	state.terminalCursorStyle = terminalCursorStyleFromString(saved.TerminalCursor)
 	state.terminalCursorProgram = saved.TerminalCursorProgram
 	state.connectionTimeout, state.connectionKeepAlive = connectionTimes(saved)
+	state.appLockIdle = appLockIdleDuration(saved)
 	state.defaultSSHPort = saved.DefaultSSHPort
 	if !validSSHPort(state.defaultSSHPort) {
 		state.defaultSSHPort = defaultPort

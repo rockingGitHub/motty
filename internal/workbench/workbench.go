@@ -491,7 +491,11 @@ type State struct {
 	profileDeferred    bool
 	afterProfileUnlock func()
 	protectedChildren  []*app.ContentWindow
-	dashboard          dashboardState
+	// appLockIdle is the inactivity threshold before the profile locks itself;
+	// zero disables auto-lock. idleStop is closed to stop the watcher goroutine.
+	appLockIdle time.Duration
+	idleStop    chan struct{}
+	dashboard   dashboardState
 	// clipboardDirty says the system clipboard changed since the desktop
 	// sessions were last offered it. It is set from any goroutine
 	// (ClipboardChanged) and cleared on the window's thread (Wake).
@@ -1380,6 +1384,7 @@ func (state *State) Close() {
 	if state == nil || state.closed {
 		return
 	}
+	state.stopIdleLock()
 	if state.cancelLockAction != nil {
 		state.cancelLockAction()
 	}
@@ -3141,6 +3146,7 @@ func (state *State) hostForRow(id gfx.ID) (Host, bool) {
 // Pointer handles the pointer events the runtime does not turn into clicks. A
 // double click on a host row connects to it.
 func (state *State) Pointer(event gfx.PointerEvent) (outcome gfx.EventResult) {
+	state.noteActivity()
 	if state.modal == modalAppLock && !state.appAccessBlocked() {
 		if appLockOwns(event.Target) {
 			return gfx.EventResult{}
@@ -3580,6 +3586,7 @@ func fieldForDialogHit(id gfx.ID) hostField {
 
 // Key provides roving keyboard focus for terminal tabs.
 func (state *State) Key(event gfx.KeyEvent) (outcome gfx.EventResult) {
+	state.noteActivity()
 	if result := state.appLockShortcut(event, nil); result.Handled {
 		return result
 	}

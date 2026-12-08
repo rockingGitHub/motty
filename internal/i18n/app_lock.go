@@ -16,4 +16,5 @@ type AppLockMessages struct {
 	EnableDescription, ChangeDescription, DisableDescription                   string
 	EnrollTitle, EnrollDescription                                             string
 	Save, Cancel, Error, Minimum                                               string
+	IdleLockTitle, IdleLockDescription, IdleNever, IdleMinutesFmt              string
 }
